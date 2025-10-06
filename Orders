@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Calvin's Crêpes — Order Form</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body{background:#f6f7fb;font-family:sans-serif;}
+    #ccwrap{max-width:580px;margin:40px auto;background:#fff;border-radius:11px;box-shadow:0 2px 16px #0001;padding:32px;}
+    h1{text-align:center;font-size:2.1em;color:#2b3d58;}
+    label{display:block;margin:14px 0 5px;}
+    input,select{padding:7px 11px;border:1px solid #b6bbc9;border-radius:4px;font-size:1em;margin-bottom:7px;width:98%;}
+    table{width:100%;border-collapse:collapse;margin-top:16px;font-size:.97em;}
+    th,td{border:1px solid #e9e9e9;padding:7px 6px;text-align:left;}
+    th{background:#f2f3f7;}
+    .btn{background:#1b6ca8;color:#fff;border:none;padding:8px 20px;border-radius:4px;cursor:pointer;font-weight:600;margin-top:6px;}
+    .btn:active{background:#13466b;}
+    .flex{display:flex;gap:9px;}
+    .total-row{font-weight:700;text-align:right;}
+    #ccsumm{background:#f8f9fa;padding:15px 12px 12px 12px;border-radius:7px;margin-top:14px;white-space:pre-wrap;font-family:Menlo,monospace;font-size:15px;}
+    .hide{display:none;}
+    .error-msg{color:#c00;margin:0 0 10px 0;font-size:0.97em;}
+    .success-msg{color:#070;font-size:0.97em;margin-bottom:10px;}
+    .remove-btn{background:#c00;color:#fff;border:none;padding:4px 10px;border-radius:3px;cursor:pointer;}
+    .remove-btn:focus{outline:2px solid #1b6ca8;}
+    #privacy{font-size:.97em;color:#666;margin-top:18px;}
+    @media(max-width:650px){#ccwrap{padding:7vw;}}
+  </style>
+</head>
+<body>
+<main id="ccwrap" aria-label="Order form">
+  <h1>Calvin's Crêpes Order Form</h1>
+  <form id="order-form" autocomplete="off" novalidate>
+    <div id="form-error" class="error-msg" role="alert" aria-live="assertive"></div>
+    <div id="form-success" class="success-msg" role="status" aria-live="polite"></div>
+    <label for="on">Order Name:<input id="on" name="orderName" required maxlength="60" aria-required="true"></label>
+    <label for="br">Branch:
+      <select id="br" name="branch" required aria-required="true">
+        <option value="Central Branch">Central Branch</option>
+        <option value="East Side">East Side</option>
+        <option value="West End">West End</option>
+        <option value="Uptown">Uptown</option>
+        <option value="Downtown">Downtown</option>
+      </select>
+    </label>
+    <label for="pb">Placed By:<input id="pb" name="placedBy" required maxlength="60" aria-required="true"></label>
+    <hr style="margin:18px 0;">
+    <div style="font-weight:600;margin-bottom:8px;">Add Item</div>
+    <div class="flex" aria-label="Item entry group">
+      <input id="in" name="itemName" placeholder="Item name" aria-label="Item name" maxlength="50">
+      <input id="iq" name="itemQty" type="number" min="1" value="1" style="width:60px" placeholder="Qty" aria-label="Quantity">
+      <input id="ip" name="itemPrice" type="number" min="0" step="0.01" style="width:74px" placeholder="Price" aria-label="Price">
+      <button type="button" class="btn" id="ai" style="margin-top:0;">Add</button>
+    </div>
+    <div id="item-error" class="error-msg" role="alert" aria-live="assertive"></div>
+    <table id="itbl" class="hide" aria-label="Order items">
+      <thead>
+        <tr>
+          <th>Item</th><th>Qty</th><th>Price</th><th>Subtotal</th><th>Remove</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3" class="total-row">Total:</td>
+          <td class="total-row" id="tt">$0.00</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+    <button type="button" class="btn" id="shs" style="width:100%;margin:18px 0 0 0;">Show Summary</button>
+    <div id="ccsumm" class="hide" tabindex="0"></div>
+    <button type="button" class="btn hide" id="cps">Copy Summary</button>
+    <button type="submit" class="btn" style="width:100%;margin-top:12px;">Submit Order</button>
+  </form>
+  <div id="privacy">
+    <strong>Privacy Notice:</strong> Your order information is stored in your browser and will not be sent anywhere unless a backend is added.
+  </div>
+</main>
+<script>
+(function(){
+  // Utilities
+  function $(id){return document.getElementById(id);}
+  function show(el){el.classList.remove('hide');}
+  function hide(el){el.classList.add('hide');}
+  function clearMsg(){formError.textContent='';formSuccess.textContent='';}
+  function saveState(){
+    localStorage.setItem('orderForm', JSON.stringify({
+      orderName: on.value, branch: br.value, placedBy: pb.value, items: items
+    }));
+  }
+  function loadState(){
+    let d = localStorage.getItem('orderForm');
+    if(!d) return;
+    try{
+      let o = JSON.parse(d);
+      if(o.orderName) on.value = o.orderName;
+      if(o.branch) br.value = o.branch;
+      if(o.placedBy) pb.value = o.placedBy;
+      if(Array.isArray(o.items)) {items = o.items; renderItemsTable();}
+    }catch{}
+  }
+
+  // Elements
+  const orderForm = $('order-form'), on = $('on'), br = $('br'), pb = $('pb'),
+        inField = $('in'), iq = $('iq'), ip = $('ip'), ai = $('ai'),
+        tbl = $('itbl'), tt = $('tt'), ccsumm = $('ccsumm'),
+        cps = $('cps'), shs = $('shs'), formError = $('form-error'),
+        formSuccess = $('form-success'), itemError = $('item-error');
+
+  // State
+  let items = [];
+
+  // Item table rendering
+  function renderItemsTable(){
+    const tbody = tbl.querySelector('tbody');
+    tbody.innerHTML = '';
+    if(items.length === 0){
+      hide(tbl);
+      tt.textContent="$0.00";
+      saveState();
+      return;
+    }
+    show(tbl);
+    let t=0;
+    items.forEach((x,i)=>{
+      let r=tbody.insertRow();
+      r.insertCell().textContent = x.n;
+      r.insertCell().textContent = x.q;
+      r.insertCell().textContent = "$"+x.p.toFixed(2);
+      r.insertCell().textContent = "$"+(x.q*x.p).toFixed(2);
+      let rem = r.insertCell();
+      let btn = document.createElement('button');
+      btn.className = 'remove-btn';
+      btn.setAttribute('type','button');
+      btn.setAttribute('aria-label',`Remove ${x.n}`);
+      btn.innerText = "Remove";
+      btn.onclick = function(){
+        items.splice(i,1);
+        renderItemsTable();
+        saveState();
+      };
+      rem.appendChild(btn);
+      t += x.q * x.p;
+    });
+    tt.textContent = "$"+t.toFixed(2);
+    saveState();
+  }
+
+  // Add item
+  ai.onclick = function(){
+    clearMsg();
+    let n = inField.value.trim(),
+        q = +iq.value,
+        p = +ip.value;
+    if(!n){
+      itemError.textContent = "Item name required.";
+      inField.focus();
+      return;
+    }
+    if(n.length > 50){
+      itemError.textContent = "Item name too long (max 50 chars).";
+      inField.focus();
+      return;
+    }
+    if(!Number.isInteger(q) || q < 1){
+      itemError.textContent = "Quantity must be at least 1.";
+      iq.focus();
+      return;
+    }
+    if(isNaN(p) || p < 0){
+      itemError.textContent = "Price must be 0 or more.";
+      ip.focus();
+      return;
+    }
+    items.push({n:n, q:q, p:p});
+    inField.value = ""; iq.value = 1; ip.value = "";
+    itemError.textContent = "";
+    renderItemsTable();
+    saveState();
+    inField.focus();
+  };
+
+  // Show summary
+  shs.onclick = function(){
+    clearMsg();
+    if(!on.value.trim() || !pb.value.trim()){
+      formError.textContent = "Order name and person required.";
+      on.focus();
+      return;
+    }
+    ccsumm.textContent = orderSummaryText();
+    show(ccsumm);
+    show(cps);
+    ccsumm.focus();
+  };
+
+  // Copy summary
+  cps.onclick = function(){
+    navigator.clipboard.writeText(ccsumm.textContent)
+      .then(()=>{formSuccess.textContent="Summary copied!";})
+      .catch(()=>{formError.textContent="Copy not supported."});
+  };
+
+  // Order summary
+  function orderSummaryText(){
+    let d = new Date(),
+      ft = d.toLocaleString("en-US",{year:"numeric",month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}),
+      t = items.reduce((a,b)=>a+b.q*b.p,0), s = [];
+    s.push("Calvin's Crêpes Order Summary\n");
+    s.push("Order Name: "+on.value);
+    s.push("Branch: "+br.value);
+    s.push("Placed By: "+pb.value);
+    s.push("Date & Time: "+ft+"\n");
+    s.push("Items:");
+    if(items.length===0) s.push("- None");
+    else items.forEach(function(x,i){
+      s.push((i+1)+". "+x.n+" - Qty: "+x.q+" - Price: $"+x.p.toFixed(2)+" - Subtotal: $"+(x.q*x.p).toFixed(2));
+    });
+    s.push("\nTotal: $"+t.toFixed(2));
+    return s.join("\n");
+  }
+
+  // Form validation and submission
+  orderForm.onsubmit = function(e){
+    e.preventDefault();
+    clearMsg();
+    if(!on.value.trim() || !pb.value.trim()){
+      formError.textContent = "Order name and person required.";
+      on.focus();
+      return;
+    }
+    if(on.value.length > 60 || pb.value.length > 60){
+      formError.textContent = "Order name and Placed By: max 60 characters.";
+      return;
+    }
+    if(items.length === 0){
+      formError.textContent = "Add at least one item.";
+      inField.focus();
+      return;
+    }
+    // Example: simulate submission
+    formSuccess.textContent = "Order submitted! (Demo: not sent anywhere)";
+    localStorage.removeItem('orderForm');
+    setTimeout(()=>{formSuccess.textContent = "";}, 3500);
+    orderForm.reset();
+    items = [];
+    renderItemsTable();
+    hide(ccsumm);
+    hide(cps);
+  };
+
+  // Restore form state
+  [on, br, pb].forEach(el=>{
+    el.addEventListener('input', saveState);
+  });
+
+  // Accessibility: focus summary
+  ccsumm.addEventListener('focus', function(){
+    ccsumm.setAttribute('aria-live', 'polite');
+  });
+
+  // Load previous state if any
+  loadState();
+  renderItemsTable();
+})();
+</script>
+</body>
+</html>
